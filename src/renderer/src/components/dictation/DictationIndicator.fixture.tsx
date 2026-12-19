@@ -167,6 +167,12 @@ export const cleanupTimedOut = defineFixture({
   render: () => <PaneWithPill notice="timed-out" />
 })
 
+export const cleanupQuotaLimited = defineFixture({
+  width: 520,
+  store: { dictationState: 'idle' },
+  render: () => <PaneWithPill notice="quota" />
+})
+
 export const queuedChatSend = defineFixture({
   width: 520,
   store: { dictationState: 'stopping' },

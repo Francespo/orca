@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeSourceControlAiSettings } from '../../source-control/ai/settings/source-control-ai-settings'
 import {
+  dictationCleanupTimeoutMs,
   dictationCleanupUsesCustomCommand,
+  isDictationCleanupQuotaFailure,
   resolveDictationCleanupAgent
 } from './dictation-cleanup'
 
@@ -40,5 +42,53 @@ describe('dictationCleanupUsesCustomCommand', () => {
 
   it('is false when cleanup picks a TUI agent', () => {
     expect(dictationCleanupUsesCustomCommand(settingsWith({ agentId: 'claude' }))).toBe(false)
+  })
+})
+
+describe('dictationCleanupTimeoutMs', () => {
+  it('gives short text the cold-start base plus a little per word', () => {
+    expect(dictationCleanupTimeoutMs('hello world')).toBe(15_120)
+    expect(dictationCleanupTimeoutMs('   ')).toBe(15_000)
+  })
+
+  it('grows with the dictated length', () => {
+    expect(dictationCleanupTimeoutMs('word '.repeat(100).trim())).toBe(21_000)
+    expect(dictationCleanupTimeoutMs('word '.repeat(500).trim())).toBe(45_000)
+  })
+
+  it('never exceeds the cap under the inner generation budget', () => {
+    expect(dictationCleanupTimeoutMs('word '.repeat(5_000).trim())).toBe(55_000)
+  })
+})
+
+describe('isDictationCleanupQuotaFailure', () => {
+  it('recognizes agent-worded usage limits', () => {
+    expect(
+      isDictationCleanupQuotaFailure(
+        'insufficient_quota: You exceeded your current quota, please check your plan'
+      )
+    ).toBe(true)
+    expect(isDictationCleanupQuotaFailure('RESOURCE_EXHAUSTED (429)')).toBe(true)
+    expect(isDictationCleanupQuotaFailure('rate_limit_error: too many requests')).toBe(true)
+    expect(isDictationCleanupQuotaFailure('You have exhausted your capacity on this account')).toBe(
+      true
+    )
+  })
+
+  it('checks the agent detail when the reason stays generic', () => {
+    expect(
+      isDictationCleanupQuotaFailure(
+        'CLI command failed with code 1.',
+        'Usage limit reached, resets at 9am'
+      )
+    ).toBe(true)
+  })
+
+  it('leaves setup and timeout failures alone', () => {
+    expect(isDictationCleanupQuotaFailure('claude not found on PATH. Install Claude Code.')).toBe(
+      false
+    )
+    expect(isDictationCleanupQuotaFailure('Generation timed out after 60s.')).toBe(false)
+    expect(isDictationCleanupQuotaFailure('', '')).toBe(false)
   })
 })

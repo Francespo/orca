@@ -6,7 +6,7 @@ import { DictationPillShell } from './DictationPillShell'
 import { openVoiceSettings } from './dictation-toasts'
 import type { DictationCleanupNotice } from './use-dictation-cleanup'
 
-/** After the words landed as heard because cleanup failed or took too long; closes itself. */
+/** After the words landed as heard because cleanup failed, hit a usage limit, or took too long; closes itself. */
 export function DictationCleanupNoticePill({
   notice,
   onClose
@@ -21,7 +21,12 @@ export function DictationCleanupNoticePill({
           'components.dictation.cleanupNotice.timedOut',
           'Cleanup took too long. Inserted as heard.'
         )
-      : t('components.dictation.cleanupNotice.failed', 'Cleanup failed. Inserted as heard.')
+      : notice.kind === 'quota'
+        ? t(
+            'components.dictation.cleanupNotice.quota',
+            "Cleanup hit the agent's usage limit (quota or rate limit). Inserted as heard."
+          )
+        : t('components.dictation.cleanupNotice.failed', 'Cleanup failed. Inserted as heard.')
   return (
     <DictationPillShell
       anchor={notice.anchor}
@@ -39,7 +44,7 @@ export function DictationCleanupNoticePill({
       <span aria-hidden className="min-w-0 flex-1 truncate">
         {message}
       </span>
-      {notice.kind === 'failed' ? (
+      {notice.kind !== 'timed-out' ? (
         <Button
           type="button"
           variant="ghost"

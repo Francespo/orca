@@ -26885,7 +26885,8 @@
       "cleanupNotice": {
         "timedOut": "Cleanup took too long. Inserted as heard.",
         "failed": "Cleanup failed. Inserted as heard.",
-        "dismiss": "Dismiss"
+        "dismiss": "Dismiss",
+        "quota": "Cleanup hit the agent's usage limit (quota or rate limit). Inserted as heard."
       },
       "DictationIndicator": {
         "cleaningUp": "Cleaning up…",

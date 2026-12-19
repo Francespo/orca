@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  DICTATION_CLEANUP_TIMEOUT_MS,
+  dictationCleanupTimeoutMs,
   isDictationCleanupOn,
   type DictationCleanupResult
 } from '../../shared/speech/dictation/dictation-cleanup'
@@ -44,7 +44,7 @@ export async function cleanUpDictatedText(
   }
   const startedAt = Date.now()
   const stop = Promise.withResolvers<'timed-out' | 'canceled'>()
-  const timer = setTimeout(() => stop.resolve('timed-out'), DICTATION_CLEANUP_TIMEOUT_MS)
+  const timer = setTimeout(() => stop.resolve('timed-out'), dictationCleanupTimeoutMs(input.text))
   if (input.requestId) {
     skipsByRequest.set(input.requestId, () => stop.resolve('canceled'))
   }

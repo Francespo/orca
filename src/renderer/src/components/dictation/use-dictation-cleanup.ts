@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useAppStore } from '@/store'
 import {
   isDictationCleanupOn,
+  isDictationCleanupQuotaFailure,
   type DictationCleanupResult
 } from '../../../../shared/speech/dictation/dictation-cleanup'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
@@ -12,7 +13,7 @@ import type { DictationKeptRecording } from './dictation-kept-recording'
 const NOTICE_MS = 4000
 
 export type DictationCleanupNotice = {
-  kind: 'failed' | 'timed-out'
+  kind: 'failed' | 'quota' | 'timed-out'
   anchor: DictationPillAnchor | null
 }
 
@@ -71,8 +72,13 @@ export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | 
     if (result.status === 'failed') {
       console.warn('[dictation] AI cleanup failed:', result.reason)
     }
-    if (result.status === 'failed' || result.status === 'timed-out') {
-      setNotice({ kind: result.status, anchor: dictationPillAnchorFor(kept.target) })
+    if (result.status === 'timed-out') {
+      setNotice({ kind: 'timed-out', anchor: dictationPillAnchorFor(kept.target) })
+    } else if (result.status === 'failed') {
+      const kind = isDictationCleanupQuotaFailure(result.reason, result.errorDetail)
+        ? 'quota'
+        : 'failed'
+      setNotice({ kind, anchor: dictationPillAnchorFor(kept.target) })
     }
   }, [keptRef])
 
