@@ -3,6 +3,8 @@ import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  DICTATION_CLEANUP_MAX_TIMEOUT_MS,
+  armDictationCleanupWatchdog,
   dictationCleanupTimeoutMs,
   isDictationCleanupOn,
   type DictationCleanupResult
@@ -44,7 +46,12 @@ export async function cleanUpDictatedText(
   }
   const startedAt = Date.now()
   const stop = Promise.withResolvers<'timed-out' | 'canceled'>()
-  const timer = setTimeout(() => stop.resolve('timed-out'), dictationCleanupTimeoutMs(input.text))
+  // The idle window slides while the agent produces output, up to the absolute cap: a working agent is never cut off, a stalled one times out.
+  const watchdog = armDictationCleanupWatchdog({
+    idleMs: dictationCleanupTimeoutMs(input.text),
+    maxMs: DICTATION_CLEANUP_MAX_TIMEOUT_MS,
+    onTimeout: () => stop.resolve('timed-out')
+  })
   if (input.requestId) {
     skipsByRequest.set(input.requestId, () => stop.resolve('canceled'))
   }
@@ -82,7 +89,9 @@ export async function cleanUpDictatedText(
       voice: settings.voice,
       terms: input.terms,
       params,
-      target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) }
+      target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) },
+      timeoutMs: DICTATION_CLEANUP_MAX_TIMEOUT_MS,
+      onOutputProgress: watchdog.progress
     })
     const outcome = await Promise.race([generation, stop.promise])
     if (typeof outcome === 'string') {
@@ -107,7 +116,7 @@ export async function cleanUpDictatedText(
   } catch (error) {
     return { status: 'failed', reason: error instanceof Error ? error.message : String(error) }
   } finally {
-    clearTimeout(timer)
+    watchdog.dispose()
     if (input.requestId) {
       skipsByRequest.delete(input.requestId)
     }

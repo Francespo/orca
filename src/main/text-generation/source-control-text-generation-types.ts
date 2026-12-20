@@ -143,4 +143,6 @@ export type LocalSourceControlPlanInput = {
   spawnAgent: SpawnSourceControlAgent
   /** How long the agent may run; the source-control default when absent. */
   timeoutMs?: number
+  /** Called for every accepted stdout/stderr chunk, so callers can extend idle budgets while output flows. */
+  onOutputProgress?: () => void
 }

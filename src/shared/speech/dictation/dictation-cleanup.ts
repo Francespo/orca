@@ -15,18 +15,66 @@ import type { TextGenerationFailureFields } from '../../text-generation/text-gen
 
 export const DEFAULT_DICTATION_CORRECTION_WORD = 'scratch that'
 
-// Past the budget the text lands as heard and the agent is stopped. The base covers a cold start; the cap stays under the 60 s generation budget inside, so this timeout is the one that fires.
+// The budget is an idle window, not a deadline: this long without output and the text lands as heard. Output slides it out to the absolute cap.
 const DICTATION_CLEANUP_BASE_TIMEOUT_MS = 15_000
 const DICTATION_CLEANUP_MS_PER_WORD = 60
 const DICTATION_CLEANUP_TIMEOUT_CAP_MS = 55_000
 
-/** How long cleanup may take for this text: output follows input words, so the budget grows with them. */
+/** Absolute ceiling for one cleanup, reached only while the agent keeps producing output. */
+export const DICTATION_CLEANUP_MAX_TIMEOUT_MS = 300_000
+
+/** How long cleanup may go without output for this text: output follows input words, so the window grows with them. */
 export function dictationCleanupTimeoutMs(text: string): number {
   const words = text.trim().split(/\s+/u).filter(Boolean).length
   return Math.min(
     DICTATION_CLEANUP_TIMEOUT_CAP_MS,
     DICTATION_CLEANUP_BASE_TIMEOUT_MS + words * DICTATION_CLEANUP_MS_PER_WORD
   )
+}
+
+/** Fires `onTimeout` after `idleMs` without `progress()`, sliding the deadline out to `maxMs` from arming while output flows. */
+export function armDictationCleanupWatchdog(input: {
+  idleMs: number
+  maxMs: number
+  onTimeout: () => void
+}): { progress: () => void; dispose: () => void } {
+  const startedAt = Date.now()
+  const capAt = startedAt + input.maxMs
+  let deadlineAt = startedAt + input.idleMs
+  let disposed = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const arm = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
+    timer = setTimeout(
+      () => {
+        if (!disposed) {
+          input.onTimeout()
+        }
+      },
+      Math.max(0, deadlineAt - Date.now())
+    )
+  }
+  arm()
+  return {
+    progress: () => {
+      if (disposed) {
+        return
+      }
+      const next = Math.min(Date.now() + input.idleMs, capAt)
+      if (next > deadlineAt) {
+        deadlineAt = next
+        arm()
+      }
+    },
+    dispose: () => {
+      disposed = true
+      if (timer !== undefined) {
+        clearTimeout(timer)
+      }
+    }
+  }
 }
 
 // Agent-worded usage limits vary by CLI; these are the spellings they actually print.

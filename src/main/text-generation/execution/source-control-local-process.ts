@@ -114,7 +114,6 @@ export function runLocalSourceControlPlan(
     let outputLimitExceeded = false
     let settled = false
     const laneKey = localGenerationLaneKey(operation, cwd, laneId)
-    let timer: ReturnType<typeof setTimeout> | null = null
     let terminal = false
     let terminationComplete: Promise<void> | null = null
     let detachChildListeners = (): void => {}
@@ -137,10 +136,7 @@ export function runLocalSourceControlPlan(
       }
       settled = true
       stop.abort()
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
+      clearTimeout(timer)
       detachChildListeners()
       clearLocalGenerationCancelToken(laneKey, cancel)
       resolve(value)
@@ -155,7 +151,7 @@ export function runLocalSourceControlPlan(
       })
     }
     setLocalGenerationCancelToken(laneKey, cancel)
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       startTermination()
       finalize({
         success: false,
@@ -172,6 +168,7 @@ export function runLocalSourceControlPlan(
         startTermination()
         return
       }
+      input.onOutputProgress?.()
       stdout += stdoutDecoder.write(chunk)
     }
     const onStderrData = (chunk: Buffer): void => {
@@ -184,6 +181,7 @@ export function runLocalSourceControlPlan(
         startTermination()
         return
       }
+      input.onOutputProgress?.()
       stderr += stderrDecoder.write(chunk)
     }
     const onError = (error: Error): void => {

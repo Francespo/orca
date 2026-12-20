@@ -50,6 +50,10 @@ export async function runGenerationRequest(input: {
   operation: TextGenerationOperation
   spawnAgent: SpawnSourceControlAgent
   shouldExecute?: () => boolean
+  /** Absolute per-attempt ceiling overriding the shared generation budget. */
+  timeoutMs?: number
+  /** Called for every accepted stdout/stderr chunk on the local spawn path. */
+  onOutputProgress?: () => void
 }): Promise<InternalTextGenerationResult> {
   const params = {
     ...input.params,
@@ -85,7 +89,9 @@ export async function runGenerationRequest(input: {
   // The lookup and the agent share one budget, so a timeout names all of it, never the remainder.
   const timedOut = {
     success: false as const,
-    ...textGenerationFailure('timedOut', { seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000 })
+    ...textGenerationFailure('timedOut', {
+      seconds: (input.timeoutMs ?? SOURCE_CONTROL_GENERATION_TIMEOUT_MS) / 1000
+    })
   }
   const lookupElapsedMs = lookupTarget ? Math.max(0, Date.now() - lookupStartedAt) : 0
   if (lookupElapsedMs >= SOURCE_CONTROL_GENERATION_TIMEOUT_MS) {
@@ -102,6 +108,7 @@ export async function runGenerationRequest(input: {
     args: plan.args.map(generationArgumentText)
   })
   const plan = localPlan(planned)
+  const launchTimeoutMs = input.timeoutMs ?? remainingTimeoutMs
   const launch = (
     plan: CommitMessagePlan<GenerationArgument>
   ): Promise<InternalTextGenerationResult> =>
@@ -118,7 +125,7 @@ export async function runGenerationRequest(input: {
             operation: input.operation,
             spawnAgent: input.spawnAgent,
             shouldExecute: input.shouldExecute,
-            ...(remainingTimeoutMs !== undefined ? { timeoutMs: remainingTimeoutMs } : {}),
+            ...(launchTimeoutMs !== undefined ? { timeoutMs: launchTimeoutMs } : {}),
             legacyVariantFlag:
               input.params.agentId === 'opencode' && input.operation !== 'jira-issue-summary'
           })
@@ -129,7 +136,8 @@ export async function runGenerationRequest(input: {
             operation: input.operation,
             spawnAgent: input.spawnAgent,
             shouldExecute: input.shouldExecute,
-            ...(remainingTimeoutMs !== undefined ? { timeoutMs: remainingTimeoutMs } : {})
+            ...(launchTimeoutMs !== undefined ? { timeoutMs: launchTimeoutMs } : {}),
+            ...(input.onOutputProgress ? { onOutputProgress: input.onOutputProgress } : {})
           })
   const execute = (
     plan: CommitMessagePlan<GenerationArgument>

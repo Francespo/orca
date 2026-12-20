@@ -32,6 +32,8 @@ export function runLocalPlanForAgent(input: {
   shouldExecute?: () => boolean
   /** How long the agent may run; the source-control default when absent. */
   timeoutMs?: number
+  /** Called for every accepted stdout/stderr chunk of the agent's output. */
+  onOutputProgress?: () => void
 }): Promise<InternalTextGenerationResult> {
   const needsPolicy = ['codex', 'kimi', 'dsh', 'antigravity', 'amp', 'muse'].includes(input.agentId)
   const wslDistro =
@@ -57,7 +59,8 @@ export function runLocalPlanForAgent(input: {
       laneId: input.target.laneId,
       wslDistro,
       spawnAgent: input.spawnAgent,
-      timeoutMs: timeoutMs ?? input.timeoutMs
+      timeoutMs: timeoutMs ?? input.timeoutMs,
+      onOutputProgress: input.onOutputProgress
     })
   const prepare = (): LocalProcessExecution<InternalTextGenerationResult> => {
     const result = Promise.withResolvers<InternalTextGenerationResult>()

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { normalizeSourceControlAiSettings } from '../../source-control/ai/settings/source-control-ai-settings'
 import {
+  armDictationCleanupWatchdog,
   dictationCleanupTimeoutMs,
   dictationCleanupUsesCustomCommand,
   isDictationCleanupQuotaFailure,
@@ -90,5 +91,55 @@ describe('isDictationCleanupQuotaFailure', () => {
     )
     expect(isDictationCleanupQuotaFailure('Generation timed out after 60s.')).toBe(false)
     expect(isDictationCleanupQuotaFailure('', '')).toBe(false)
+  })
+})
+
+describe('armDictationCleanupWatchdog', () => {
+  it('times out after the idle window when nothing progresses', () => {
+    vi.useFakeTimers()
+    try {
+      const onTimeout = vi.fn()
+      const watchdog = armDictationCleanupWatchdog({ idleMs: 1_000, maxMs: 10_000, onTimeout })
+      vi.advanceTimersByTime(999)
+      expect(onTimeout).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(onTimeout).toHaveBeenCalledTimes(1)
+      watchdog.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('slides the deadline on progress but never past the absolute cap', () => {
+    vi.useFakeTimers()
+    try {
+      const onTimeout = vi.fn()
+      const watchdog = armDictationCleanupWatchdog({ idleMs: 1_000, maxMs: 5_000, onTimeout })
+      for (let i = 0; i < 5; i++) {
+        vi.advanceTimersByTime(900)
+        watchdog.progress()
+      }
+      vi.advanceTimersByTime(499)
+      expect(onTimeout).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(onTimeout).toHaveBeenCalledTimes(1)
+      watchdog.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('dispose disarms the watchdog', () => {
+    vi.useFakeTimers()
+    try {
+      const onTimeout = vi.fn()
+      const watchdog = armDictationCleanupWatchdog({ idleMs: 1_000, maxMs: 10_000, onTimeout })
+      watchdog.dispose()
+      watchdog.progress()
+      vi.advanceTimersByTime(60_000)
+      expect(onTimeout).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
